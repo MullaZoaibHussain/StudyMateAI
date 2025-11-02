@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Assistant</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Poppins', sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(135deg, #74ABE2, #5563DE);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .container {
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 30px 40px;
+      width: 90%;
+      max-width: 800px;
+      color: white;
+      box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+    }
+
+    h1 {
+      text-align: center;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    h3 {
+      margin-top: 25px;
+      font-weight: 500;
+    }
+
+    input[type="file"] {
+      background: rgba(255, 255, 255, 0.1);
+      border: 2px dashed rgba(255, 255, 255, 0.3);
+      border-radius: 10px;
+      width: 100%;
+      padding: 12px;
+      color: white;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+
+    button {
+      display: inline-block;
+      background: #00C6FF;
+      background: linear-gradient(45deg, #00C6FF, #0072FF);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 20px;
+      margin-top: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.3s ease;
+    }
+
+    button:hover {
+      transform: scale(1.05);
+      background: linear-gradient(45deg, #0072FF, #00C6FF);
+    }
+
+    #uploadMessage {
+      color: #DFF6FF;
+      font-weight: 500;
+      margin-top: 10px;
+    }
+
+    #pdfPreview {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 15px;
+      white-space: pre-wrap;
+      color: #E3F2FD;
+      margin-top: 10px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    textarea {
+      width: 100%;
+      height: 100px;
+      border-radius: 10px;
+      padding: 12px;
+      border: none;
+      resize: none;
+      margin-top: 10px;
+      outline: none;
+      font-size: 15px;
+    }
+
+    .chat-section {
+      margin-top: 20px;
+    }
+
+    #botReply {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 15px;
+      border-radius: 10px;
+      color: #E8F0FE;
+      display: block;
+      margin-top: 10px;
+      white-space: pre-wrap;
+    }
+
+    hr {
+      border: none;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.3);
+      margin: 30px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📘 Study Assistant</h1>
+    <p style="text-align:center; opacity:0.9;">Your personal AI-powered study partner</p>
+
+    <h3>📂 Upload PDF Notes</h3>
+    <input type="file" id="pdfFile" />
+    <button onclick="uploadPDF()">Upload PDF</button>
+    <p id="uploadMessage"></p>
+    <pre id="pdfPreview"></pre>
+
+    <hr>
+
+    <div class="chat-section">
+      <h3>💬 Chat with Assistant</h3>
+      <textarea id="userInput" placeholder="Ask something about your notes..."></textarea>
+      <button onclick="sendMessage()">Send</button>
+      <span id="botReply"></span>
+    </div>
+  </div>
+
+  <script>
+    async function uploadPDF() {
+      const fileInput = document.getElementById("pdfFile");
+      if (!fileInput.files.length) return alert("Please choose a file!");
+
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+
+      const response = await fetch("/upload", { method: "POST", body: formData });
+      const result = await response.json();
+
+      document.getElementById("uploadMessage").textContent = result.message || "Upload failed.";
+      document.getElementById("pdfPreview").textContent = result.preview || "";
+    }
+
+    async function sendMessage() {
+      const msg = document.getElementById("userInput").value;
+      if (!msg.trim()) return alert("Please type a message!");
+
+      const response = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg })
+      });
+      const result = await response.json();
+
+      document.getElementById("botReply").textContent = result.reply || result.error;
+      document.getElementById("userInput").value = "";
+    }
+  </script>
+</body>
+</html>
