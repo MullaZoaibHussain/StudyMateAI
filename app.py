@@ -1,61 +1,70 @@
-from flask import Flask, request, jsonify, render_template
-import google.generativeai as genai
-from dotenv import load_dotenv
-import fitz  # PyMuPDF
+from flask import Flask, render_template, request, jsonify
 import os
+import PyPDF2
+import faiss
+import numpy as np
+import pdfplumber
+from sentence_transformers import SentenceTransformer
 
-load_dotenv()
 app = Flask(__name__)
-app.config["UPLOAD_FOLDER"] = "uploads"
+UPLOAD_FOLDER = "uploads"
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# Configure Gemini
-genai.configure(api_key=os.getenv("AIzaSyBFREhG9SbNtR3bP7TOAf-cCfq7gwqkfgI"))
-model = genai.GenerativeModel("models/gemini-2.5-flash")
+# Load embedding model
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+# Store text and vectors
+pdf_texts = []
+pdf_vectors = None
 
 @app.route("/")
 def home():
     return render_template("index.html")
 
 @app.route("/upload", methods=["POST"])
-def upload_pdf():
+def upload_file():
+    global pdf_texts, pdf_vectors
     if "file" not in request.files:
-        return jsonify({"error": "No file uploaded"}), 400
-
+        return jsonify({"message": "No file uploaded"}), 400
+    
     file = request.files["file"]
-    if file.filename == "":
-        return jsonify({"error": "No selected file"}), 400
+    if not file.filename.endswith(".pdf"):
+        return jsonify({"message": "Only PDF files allowed!"}), 400
 
-    filepath = os.path.join(app.config["UPLOAD_FOLDER"], file.filename)
-    file.save(filepath)
+    path = os.path.join(UPLOAD_FOLDER, file.filename)
+    file.save(path)
 
-    text = extract_text_from_pdf(filepath)
-    print("\n🧾 Extracted Text:\n", text[:1000])  # preview first 1000 chars in console
+    # Extract text
+    reader = PyPDF2.PdfReader(path)
+    text = " ".join([page.extract_text() or "" for page in reader.pages])
 
-    return jsonify({
-        "message": "PDF uploaded successfully",
-        "filename": file.filename,
-        "preview": text[:500]  # send preview to frontend
-    })
+    pdf_texts = text.split(". ")
+    embeddings = model.encode(pdf_texts)
+    pdf_vectors = faiss.IndexFlatL2(embeddings.shape[1])
+    pdf_vectors.add(np.array(embeddings).astype("float32"))
 
-def extract_text_from_pdf(path):
-    text = ""
-    with fitz.open(path) as pdf:
-        for page in pdf:
-            text += page.get_text()
-    return text
+    preview = text[:800] + "..." if len(text) > 800 else text
+    return jsonify({"message": "✅ File uploaded successfully!", "preview": preview})
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    user_input = request.json.get("message")
-    if not user_input:
-        return jsonify({"error": "Message missing"}), 400
+    global pdf_vectors, pdf_texts
+    if pdf_vectors is None:
+        return jsonify({"reply": "Please upload a PDF first!"})
+    
+    data = request.get_json()
+    query = data.get("message", "")
+    if not query:
+        return jsonify({"reply": "Please enter a question."})
 
-    try:
-        response = model.generate_content(user_input)
-        return jsonify({"reply": response.text})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    q_embed = model.encode([query])
+    D, I = pdf_vectors.search(np.array(q_embed).astype("float32"), 5)  # top 5
+    context = " ".join([pdf_texts[i] for i in I[0]])
+
+    # Use a light summarization using embeddings (semantic compression)
+    response = f"Based on the document, here’s what I found:\n\n{context[:700]}..."
+    return jsonify({"reply": response})
+
 
 if __name__ == "__main__":
-    os.makedirs("uploads", exist_ok=True)
     app.run(debug=True)
